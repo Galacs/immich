@@ -39,6 +39,8 @@ def remove(pattern: str, path: Path, label: str) -> None:
     text = path.read_text()
     updated, count = re.subn(pattern, "", text)
     if count:
+        # Xcode writes its package checkouts read-only.
+        path.chmod(0o644)
         path.write_text(updated)
         print(f"patched {path}: removed {count} {label}")
     else:
@@ -80,6 +82,7 @@ def patch_locks() -> None:
         filtered = [pin for pin in pins if pin.get("identity") not in dropped]
         if len(filtered) != len(pins):
             data["pins"] = filtered
+            path.chmod(0o644)
             path.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n")
             print(f"patched {path}: removed {len(pins) - len(filtered)} pins")
         else:
