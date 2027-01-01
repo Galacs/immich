@@ -15,18 +15,14 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS (unsigned)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      # The v3.1.0 lock file predates the Intel runner and lacks macos-x64 URLs
-      # for some tools (e.g. pnpm), so install without --locked.
-      - uses: jdx/mise-action@dad1bfd3df957f44999b559dd69dc1671cb4e9ea # v4.2.1
+      - uses: immich-app/devtools/actions/use-mise@06a9ef925332c91be647d6256642b86b398592c8
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           working_directory: ./mobile
-          version: 2026.12.19
-          install_args: ""
 
       - name: Install dependencies
         run: mise //mobile:install:ci
@@ -67,7 +63,6 @@ jobs:
           find build/ios -name "*.dSYM" -type d -exec cp -R {} build/ios/dsyms/ \;
           cd build/ios/dsyms
           zip -r ../Immich-dsyms.zip . || true
-          ls -lh ../Immich-dsyms.zip || true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,4 +72,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dsyms
-          path: mobile/build/ios/dsyms/../Immich-dsyms.zip
+          path: mobile/build/ios/Immich-dsyms.zip
