@@ -1,0 +1,150 @@
+name: Build iOS 14 unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ios-14-v4
+      - ios-14
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  FLUTTER_SUPPRESS_ANALYTICS: "true"
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+jobs:
+  build-ios:
+    name: Build unsigned iOS 14 IPA
+    # Xcode 26 is required: Xcode 27 and the Flutter 3.47 toolchain have dropped
+    # iOS 14 deployment targets, and v4's Swift packages need Swift 6.2.
+    runs-on: macos-26
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$XCODE" ]; then
+            echo "Xcode 26 is required to build with an iOS 14 deployment target"
+            ls -d /Applications/Xcode* || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@e92a4508ccceb1df90266909c3d6a11346af1ca3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          working_directory: ./mobile
+
+      - name: Precache Flutter iOS engine
+        working-directory: ./mobile
+        run: mise exec -- flutter --no-version-check precache --ios
+
+      - name: Patch Flutter engine minimum OS to iOS 14
+        run: |
+          set -euo pipefail
+          FLUTTER_ROOT="$(cd mobile && mise where aqua:flutter/flutter)/flutter"
+          python3 mobile/scripts/patch_ios14.py patch \
+            "$FLUTTER_ROOT/bin/cache/artifacts/engine/ios" \
+            "$FLUTTER_ROOT/bin/cache/artifacts/engine/ios-profile" \
+            "$FLUTTER_ROOT/bin/cache/artifacts/engine/ios-release"
+          find "$FLUTTER_ROOT/bin/cache/artifacts/engine" \
+            -type d -path '*/ios-arm64/Flutter.framework' -print0 |
+            while IFS= read -r -d '' framework; do
+              codesign --force --sign - --timestamp=none "$framework" || true
+            done
+
+      - name: Install mobile dependencies
+        run: mise //mobile:install:ci
+
+      - name: Run code generation
+        run: mise //mobile:codegen
+
+      - name: Resolve Swift packages and pods
+        run: |
+          set -euo pipefail
+          cd mobile
+          mise exec -- flutter --no-version-check build ios --config-only --no-codesign
+
+      - name: Verify iOS 14 deployment target survived Flutter
+        run: |
+          set -euo pipefail
+          grep -q 'IPHONEOS_DEPLOYMENT_TARGET = "14.0";' mobile/ios/Runner.xcodeproj/project.pbxproj
+          grep -q 'platform :ios, "14.0"' mobile/ios/Podfile
+          if grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 15.0;' mobile/ios/Runner.xcodeproj/project.pbxproj; then
+            echo "Flutter upgraded the deployment target to iOS 15"
+            exit 1
+          fi
+          FLUTTER_ROOT="$(cd mobile && mise where aqua:flutter/flutter)/flutter"
+          python3 mobile/scripts/patch_ios14.py verify "$FLUTTER_ROOT/bin/cache/artifacts/engine/ios-release"
+
+      - name: Build unsigned iOS app
+        run: |
+          set -euo pipefail
+          cd mobile
+          mise exec -- flutter --no-version-check build ios --release --no-codesign
+
+      - name: Patch built app for iOS 14
+        run: |
+          set -euo pipefail
+          APP=mobile/build/ios/iphoneos/Immich.app
+          # The widget uses AppIntents (iOS 16+) and crashes on iOS 14.
+          rm -rf "$APP/PlugIns/WidgetExtension.appex"
+          python3 mobile/scripts/patch_ios14.py patch "$APP"
+          for framework in "$APP/Frameworks/App.framework" "$APP/Frameworks/Flutter.framework"; do
+            if [ -d "$framework" ]; then
+              codesign --force --sign - --timestamp=none "$framework" || true
+            fi
+          done
+          python3 mobile/scripts/patch_ios14.py verify "$APP"
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          cd mobile/build/ios/iphoneos
+          rm -rf Payload Immich-ios14.ipa
+          mkdir Payload
+          cp -R Immich.app Payload/
+          zip -qry Immich-ios14.ipa Payload
+          ls -lh Immich-ios14.ipa
+          shasum -a 256 Immich-ios14.ipa
+
+      - name: Collect dSYMs
+        continue-on-error: true
+        run: |
+          mkdir -p mobile/build/ios/dsyms
+          cp -R mobile/build/ios/iphoneos/Immich.app.dSYM mobile/build/ios/dsyms/ 2>/dev/null || true
+          cp -R mobile/build/ios/Release-iphoneos/Immich.app.dSYM mobile/build/ios/dsyms/ 2>/dev/null || true
+          FLUTTER_ROOT="$(cd mobile && mise where aqua:flutter/flutter)/flutter"
+          cp -R "$FLUTTER_ROOT/bin/cache/artifacts/engine/ios-release/Flutter.xcframework/ios-arm64/dSYMs/Flutter.framework.dSYM" mobile/build/ios/dsyms/ 2>/dev/null || true
+          cd mobile/build/ios/dsyms
+          zip -qry ../Immich-ios14-dsyms.zip .
+          ls -lh ../Immich-ios14-dsyms.zip
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Immich-ios14-unsigned
+          path: mobile/build/ios/iphoneos/Immich-ios14.ipa
+          retention-days: 14
+
+      - name: Upload dSYMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Immich-ios14-dsyms
+          path: mobile/build/ios/Immich-ios14-dsyms.zip
+          retention-days: 14
+          if-no-files-found: ignore
