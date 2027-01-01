@@ -454,6 +454,7 @@ class NativeSyncApiImpl: ImmichPlugin, NativeSyncApi, FlutterPlugin {
   }
   
 
+  @available(iOS 15, *)
   private func cloudIdError(for error: Error) -> (kind: CloudIdErrorKind, message: String) {
     let nsError = error as NSError
     var message = "Error getting Cloud Id: \(error.localizedDescription)"
