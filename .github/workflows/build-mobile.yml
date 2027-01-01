@@ -15,7 +15,7 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS (unsigned)
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -48,12 +48,29 @@ jobs:
       - name: Package unsigned IPA
         working-directory: ./mobile
         run: |
+          # WidgetExtension uses AppIntents (iOS 16+) and crashes on iOS 14.
+          rm -rf build/ios/iphoneos/Immich.app/PlugIns/WidgetExtension.appex
           mkdir -p build/ios/iphoneos/Payload
           cp -r build/ios/iphoneos/Immich.app build/ios/iphoneos/Payload/
           cd build/ios/iphoneos
+          rm -f Immich.ipa
           zip -r Immich.ipa Payload
+
+      - name: Collect dSYMs
+        working-directory: ./mobile
+        run: |
+          mkdir -p build/ios/dsyms
+          find build/ios -name "*.dSYM" -type d -exec cp -R {} build/ios/dsyms/ \;
+          cd build/ios/dsyms
+          zip -r ../Immich-dsyms.zip . || true
+          ls -lh ../Immich-dsyms.zip || true
 
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-ipa
           path: mobile/build/ios/iphoneos/Immich.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsyms
+          path: mobile/build/ios/dsyms/../Immich-dsyms.zip
