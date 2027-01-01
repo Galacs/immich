@@ -16,7 +16,7 @@ import native_video_player
     BackgroundWorkerApiImpl.registerBackgroundWorkers()
 
     GeneratedPluginRegistrant.register(with: self)
-    let messenger = self.registrar(forPlugin: "AppDelegate")!.messenger
+    let messenger = self.registrar(forPlugin: "AppDelegate")!.messenger()
     AppDelegate.registerPlugins(with: self, messenger: messenger)
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
