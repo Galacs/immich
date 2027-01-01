@@ -15,14 +15,16 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS (unsigned)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
-      - uses: immich-app/devtools/actions/use-mise@06a9ef925332c91be647d6256642b86b398592c8
+      - uses: jdx/mise-action@dad1bfd3df957f44999b559dd69dc1671cb4e9ea # v4.2.1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           working_directory: ./mobile
+          version: 2026.12.19
+          install_args: ""
 
       - name: Install dependencies
         run: mise //mobile:install:ci
