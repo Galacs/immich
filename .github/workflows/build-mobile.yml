@@ -25,7 +25,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           working_directory: ./mobile
-          version: 2026.7.12
+          version: 2026.12.19
           install_args: ""
 
       - name: Install dependencies
