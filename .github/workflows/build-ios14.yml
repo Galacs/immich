@@ -73,6 +73,22 @@ jobs:
       - name: Run code generation
         run: mise //mobile:codegen
 
+      - name: Pre-fetch Swift packages
+        # Xcode 26 crashes while registering the v4 package graph. The package
+        # checkouts are written before that crash, so fetch them here and patch
+        # the graph before the real resolve below.
+        continue-on-error: true
+        run: |
+          set +e
+          cd mobile
+          mise exec -- flutter --no-version-check build ios --config-only --no-codesign
+          echo "pre-fetch exit code: $?"
+
+      - name: Patch Swift package graph
+        run: |
+          set -euo pipefail
+          python3 mobile/scripts/patch_swift_package_graph.py
+
       - name: Resolve Swift packages and pods
         run: |
           set -euo pipefail
