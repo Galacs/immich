@@ -26,7 +26,8 @@ jobs:
     name: Build unsigned iOS 14 IPA
     # Xcode 26 is required: Xcode 27 and the Flutter 3.47 toolchain have dropped
     # iOS 14 deployment targets, and v4's Swift packages need Swift 6.2.
-    runs-on: macos-15
+    # The Intel runner has Xcode 26.3 and is far less queued than arm64.
+    runs-on: macos-15-intel
     timeout-minutes: 240
     steps:
       - name: Checkout
@@ -36,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           # Prefer Xcode 26.2, the toolchain the Flutter 3.47.9 engine was built
-          # with. Xcode 26.3's package resolver crashes on this package graph.
+          # with. The package graph patch below also keeps Xcode 26.3 working.
           if [ -d /Applications/Xcode_26.2.app ]; then
             XCODE=/Applications/Xcode_26.2.app
           else
