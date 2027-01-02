@@ -15,9 +15,16 @@ import native_video_player
     URLSessionManager.patchBackgroundDownloader()
     BackgroundWorkerApiImpl.registerBackgroundWorkers()
 
-    GeneratedPluginRegistrant.register(with: self)
-    let messenger = self.registrar(forPlugin: "AppDelegate")!.messenger()
-    AppDelegate.registerPlugins(with: self, messenger: messenger)
+    let engine = FlutterEngine(name: "io.flutter.embedding.engine", project: FlutterDartProject())
+    engine.run()
+    GeneratedPluginRegistrant.register(with: engine)
+    let messenger = engine.binaryMessenger
+    AppDelegate.registerPlugins(with: engine, messenger: messenger)
+
+    let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    window = UIWindow(frame: UIScreen.main.bounds)
+    window?.rootViewController = controller
+    window?.makeKeyAndVisible()
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
